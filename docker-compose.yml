@@ -1,0 +1,22 @@
+services:
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: sqlite:////data/flashcards.db
+      CORS_ORIGINS: http://localhost:${HOST_PORT:-8080}
+      APP_TOKEN: ${APP_TOKEN:-}
+    volumes:
+      - flashcards-data:/data
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    depends_on:
+      - api
+    ports:
+      # Keep the app private. Tailscale Serve proxies this local port over HTTPS.
+      - "127.0.0.1:${HOST_PORT:-8080}:80"
+    restart: unless-stopped
+
+volumes:
+  flashcards-data:
