@@ -1,5 +1,6 @@
 export type CardState = "new" | "learning" | "review";
 export type Rating = 1 | 2 | 3 | 4;
+export type CardLanguage = "chinese" | "japanese" | "korean" | "other";
 
 export interface Deck {
   id: string;
@@ -13,6 +14,8 @@ export interface Card {
   deck_id: string;
   front: string;
   back: string;
+  language: CardLanguage;
+  pronunciation: string;
   due_at: string;
   state: CardState;
   interval_days: number;
@@ -39,4 +42,3 @@ export type QueuedOperation =
   | { id: string; kind: "deck"; payload: Deck; queued_at: string }
   | { id: string; kind: "card"; payload: Card; queued_at: string }
   | { id: string; kind: "review"; payload: ReviewEvent; queued_at: string };
-

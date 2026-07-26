@@ -11,9 +11,10 @@ import {
   saveDeckAndQueue
 } from "./db";
 import { schedule } from "./scheduler";
-import type { Card, Deck, QueuedOperation, Rating, ReviewEvent } from "./types";
+import type { Card, CardLanguage, Deck, QueuedOperation, Rating, ReviewEvent } from "./types";
 
 type Screen = "home" | "study" | "add";
+type Theme = "light" | "dark";
 
 const ratings: Array<{ value: Rating; label: string; className: string }> = [
   { value: 1, label: "Again", className: "again" },
@@ -22,12 +23,29 @@ const ratings: Array<{ value: Rating; label: string; className: string }> = [
   { value: 4, label: "Easy", className: "easy" }
 ];
 
+const languageOptions: Array<{ value: CardLanguage; label: string; helper: string }> = [
+  { value: "chinese", label: "Çince", helper: "Hanzi, Pinyin ve Türkçe anlam" },
+  { value: "japanese", label: "Japonca", helper: "Kanji/Kana, okunuş ve anlam" },
+  { value: "korean", label: "Korece", helper: "Hangul, okunuş ve anlam" },
+  { value: "other", label: "Diğer", helper: "Her dil için serbest kart" }
+];
+
 function makeId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
 function now(): string {
   return new Date().toISOString();
+}
+
+function initialTheme(): Theme {
+  const saved = localStorage.getItem("offline-flashcards-theme");
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+function languageTag(language: CardLanguage): string {
+  return language === "chinese" ? "zh-Hans" : language === "japanese" ? "ja" : language === "korean" ? "ko" : "tr";
 }
 
 function dateLabel(value: string): string {
@@ -41,6 +59,7 @@ export default function App() {
   const [screen, setScreen] = useState<Screen>("home");
   const [loaded, setLoaded] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
+  const [theme, setTheme] = useState<Theme>(initialTheme);
   const [authenticationRequired, setAuthenticationRequired] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [syncMessage, setSyncMessage] = useState("Yerel veriler hazırlanıyor…");
@@ -50,8 +69,16 @@ export default function App() {
   const [cardDeckId, setCardDeckId] = useState("");
   const [front, setFront] = useState("");
   const [back, setBack] = useState("");
+  const [language, setLanguage] = useState<CardLanguage>("chinese");
+  const [pronunciation, setPronunciation] = useState("");
+  const [createReverseCard, setCreateReverseCard] = useState(true);
   const syncInProgress = useRef(false);
   const syncRequested = useRef(false);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("offline-flashcards-theme", theme);
+  }, [theme]);
 
   const refreshFromLocal = useCallback(async () => {
     const local = await loadLocal();
@@ -198,6 +225,8 @@ export default function App() {
       deck_id: cardDeckId,
       front: front.trim(),
       back: back.trim(),
+      language,
+      pronunciation: pronunciation.trim(),
       due_at: timestamp,
       state: "new",
       interval_days: 0,
@@ -206,9 +235,19 @@ export default function App() {
       created_at: timestamp,
       updated_at: timestamp
     };
-    await saveCardAndQueue(card, { id: card.id, kind: "card", payload: card, queued_at: timestamp });
+    const cardsToCreate = [card];
+    if (createReverseCard) {
+      cardsToCreate.push({
+        ...card,
+        id: makeId(),
+        front: card.back,
+        back: card.front,
+      });
+    }
+    await Promise.all(cardsToCreate.map((item) => saveCardAndQueue(item, { id: item.id, kind: "card", payload: item, queued_at: timestamp })));
     setFront("");
     setBack("");
+    setPronunciation("");
     await refreshFromLocal();
     setScreen("home");
     void synchronise();
@@ -235,8 +274,13 @@ export default function App() {
         <button className="brand" onClick={() => setScreen("home")} aria-label="Ana sayfa">
           <span aria-hidden="true">▣</span> Flashcards
         </button>
-        <div className={`connection ${online ? "online" : "offline"}`} title={syncMessage}>
-          <span aria-hidden="true">●</span> {online ? "Bağlı" : "Offline"}
+        <div className="header-actions">
+          <button className="theme-toggle" onClick={() => setTheme((current) => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Koyu temaya geç" : "Açık temaya geç"} title={theme === "light" ? "Koyu tema" : "Açık tema"}>
+            <span aria-hidden="true">{theme === "light" ? "☾" : "☀"}</span>
+          </button>
+          <div className={`connection ${online ? "online" : "offline"}`} title={syncMessage}>
+            <span aria-hidden="true">●</span> {online ? "Bağlı" : "Offline"}
+          </div>
         </div>
       </header>
 
@@ -299,10 +343,14 @@ export default function App() {
           <button className="back" onClick={() => setScreen("home")}>← Geri</button>
           <h1>Kart ekle</h1>
           <form className="card-form" onSubmit={addCard}>
+            <div className="form-intro"><span aria-hidden="true">文</span><div><strong>Dil odaklı kart</strong><p>Okunuşu ayrı tutarak hedef dili daha temiz çalış.</p></div></div>
             <label>Deste<select value={cardDeckId} onChange={(event) => setCardDeckId(event.target.value)}>{decks.map((deck) => <option key={deck.id} value={deck.id}>{deck.name}</option>)}</select></label>
-            <label>Ön<textarea value={front} onChange={(event) => setFront(event.target.value)} placeholder="Soru veya ipucu" rows={5} required /></label>
-            <label>Arka<textarea value={back} onChange={(event) => setBack(event.target.value)} placeholder="Cevap" rows={6} required /></label>
-            <button className="primary" type="submit">Kartı kaydet</button>
+            <label>Çalışılan dil<select value={language} onChange={(event) => setLanguage(event.target.value as CardLanguage)}>{languageOptions.map((item) => <option key={item.value} value={item.value}>{item.label} — {item.helper}</option>)}</select></label>
+            <label>Hedef dildeki ifade<textarea value={front} onChange={(event) => setFront(event.target.value)} placeholder={language === "chinese" ? "Örn. 你好" : "Kelime, cümle veya soru"} rows={4} required /></label>
+            <label>Okunuş / Pinyin / not <span className="optional">(isteğe bağlı)</span><input value={pronunciation} onChange={(event) => setPronunciation(event.target.value)} placeholder={language === "chinese" ? "nǐ hǎo" : "Telaffuz, ipucu veya gramer notu"} /></label>
+            <label>Türkçe anlam / çeviri<textarea value={back} onChange={(event) => setBack(event.target.value)} placeholder="Merhaba" rows={4} required /></label>
+            <label className="reverse-option"><input type="checkbox" checked={createReverseCard} onChange={(event) => setCreateReverseCard(event.target.checked)} /><span><strong>Ters yönlü kartı da oluştur</strong><small>Türkçe anlam → hedef dil olarak ikinci kart eklenir.</small></span></label>
+            <button className="primary" type="submit">{createReverseCard ? "2 kartı kaydet" : "Kartı kaydet"}</button>
           </form>
         </section>
       )}
@@ -313,10 +361,10 @@ export default function App() {
           <p className="eyebrow">{dueCards.length} KART KALDI</p>
           {activeCard ? (
             <>
-              <article className="study-card">
+              <article className={`study-card language-${activeCard.language}`} lang={languageTag(activeCard.language)}>
                 <p className="card-side">ÖN</p>
                 <div className="card-content">{activeCard.front}</div>
-                {showAnswer && <><hr /><p className="card-side">ARKA</p><div className="card-content answer">{activeCard.back}</div></>}
+                {showAnswer && <><hr /><p className="card-side">CEVAP</p>{activeCard.pronunciation && <div className="pronunciation">{activeCard.pronunciation}</div>}<div className="card-content answer">{activeCard.back}</div></>}
               </article>
               {!showAnswer ? (
                 <button className="primary reveal" onClick={() => setShowAnswer(true)}>Cevabı göster</button>

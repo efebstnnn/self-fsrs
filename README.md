@@ -4,6 +4,16 @@ Tek kullanıcılı, self-hosted ve offline-first bir flashcard uygulaması. iPho
 
 > Bu ilk sürüm gerçek FSRS değildir. Anki'ye benzeyen, açık ve deterministik bir geçici aralıklı tekrar mantığı kullanır. Hem tarayıcıda hem API'de aynı kurallar çalıştığından offline değerlendirme tutarlıdır. Gerçek FSRS'ye geçmek için tek değişim noktası `backend/app/scheduler.py` ve `frontend/src/scheduler.ts` dosyalarıdır.
 
+## Dil öğrenimi kartları ve tema
+
+- Çince, Japonca, Korece ve diğer diller için kart türü seçimi
+- Çince için Hanzi + Pinyin + Türkçe anlam akışı; diğer dillerde aynı alan okunuş/not olarak kullanılabilir
+- İsteğe bağlı ters kart: örneğin `你好 → Merhaba` ile birlikte `Merhaba → 你好`
+- CJK yazı sistemleri için daha büyük ve uygun yazı tipi yığını
+- Başlıktaki güneş/ay düğmesiyle açık-koyu tema; tercih cihazda hatırlanır
+
+Bu sürüm, mevcut SQLite veritabanlarını başlangıçta otomatik olarak günceller. Sunucuda güncel kodu aldıktan sonra `docker compose up --build -d` çalıştırmanız yeterlidir; kartlar korunur.
+
 ## İçindekiler
 
 - `backend/` — FastAPI + SQLAlchemy + kalıcı SQLite veritabanı

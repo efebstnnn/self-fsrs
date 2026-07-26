@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
 from .database import Base, engine, get_db
@@ -13,7 +13,25 @@ from .models import Card, Deck, Review
 from .scheduler import schedule_review
 from .schemas import BootstrapResponse, CardData, DeckData, ReviewEvent, SyncRequest
 
-Base.metadata.create_all(bind=engine)
+
+def migrate_schema() -> None:
+    """Apply the tiny additive migration needed by existing SQLite installs."""
+    Base.metadata.create_all(bind=engine)
+    inspector = inspect(engine)
+    if "cards" not in inspector.get_table_names():
+        return
+    columns = {column["name"] for column in inspector.get_columns("cards")}
+    additions = {
+        "language": "VARCHAR(16) NOT NULL DEFAULT 'other'",
+        "pronunciation": "TEXT NOT NULL DEFAULT ''",
+    }
+    with engine.begin() as connection:
+        for column, definition in additions.items():
+            if column not in columns:
+                connection.execute(text(f"ALTER TABLE cards ADD COLUMN {column} {definition}"))
+
+
+migrate_schema()
 
 app = FastAPI(title="Offline-first Flashcards", version="0.1.0")
 origins = [item.strip() for item in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")]
@@ -49,6 +67,8 @@ def card_data(card: Card) -> CardData:
         deck_id=card.deck_id,
         front=card.front,
         back=card.back,
+        language=card.language,
+        pronunciation=card.pronunciation,
         due_at=utc(card.due_at),
         state=card.state,
         interval_days=card.interval_days,
@@ -113,6 +133,8 @@ def create_card(data: CardData, db: Session = Depends(get_db)) -> CardData:
         deck_id=data.deck_id,
         front=data.front,
         back=data.back,
+        language=data.language,
+        pronunciation=data.pronunciation,
         due_at=utc(data.due_at),
         state=data.state,
         interval_days=data.interval_days,
@@ -156,6 +178,8 @@ def sync(payload: SyncRequest, db: Session = Depends(get_db)) -> BootstrapRespon
                     deck_id=item.deck_id,
                     front=item.front,
                     back=item.back,
+                    language=item.language,
+                    pronunciation=item.pronunciation,
                     due_at=utc(item.due_at),
                     state=item.state,
                     interval_days=item.interval_days,

@@ -16,6 +16,8 @@ class CardData(BaseModel):
     deck_id: str = Field(min_length=1, max_length=36)
     front: str = Field(min_length=1)
     back: str = Field(min_length=1)
+    language: Literal["chinese", "japanese", "korean", "other"] = "other"
+    pronunciation: str = ""
     due_at: datetime
     state: Literal["new", "learning", "review"] = "new"
     interval_days: float = 0
@@ -42,4 +44,3 @@ class BootstrapResponse(BaseModel):
     decks: list[DeckData]
     cards: list[CardData]
     server_time: datetime
-
