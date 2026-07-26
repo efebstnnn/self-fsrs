@@ -14,8 +14,8 @@ export default defineConfig({
         short_name: "Flashcards",
         description: "Your self-hosted, offline-first flashcards.",
         lang: "tr",
-        theme_color: "#1d4ed8",
-        background_color: "#eff6ff",
+        theme_color: "#536773",
+        background_color: "#f4f3ef",
         display: "standalone",
         start_url: "/",
         icons: [

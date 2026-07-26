@@ -1,82 +1,185 @@
-# Offline Flashcards MVP
+# Quiet Flashcards
 
-Tek kullanıcılı, self-hosted ve offline-first bir flashcard uygulaması. iPhone Safari'de Ana Ekrana Ekle ile PWA olarak çalışır. Kartlar ve henüz sunucuya ulaşmamış değerlendirmeler cihazdaki IndexedDB'de saklanır; bağlantı geri geldiğinde güvenli biçimde eşitlenir.
+Kendi sunucunda çalışan, Anki-esintili, offline-first bir öğrenme uygulaması. iPhone Safari’de **Ana Ekrana Ekle** ile PWA olarak kurulur; kartlar, bugünkü medya dosyaları ve çevrimdışı review kuyruğu cihazda saklanır.
 
-> Bu ilk sürüm gerçek FSRS değildir. Anki'ye benzeyen, açık ve deterministik bir geçici aralıklı tekrar mantığı kullanır. Hem tarayıcıda hem API'de aynı kurallar çalıştığından offline değerlendirme tutarlıdır. Gerçek FSRS'ye geçmek için tek değişim noktası `backend/app/scheduler.py` ve `frontend/src/scheduler.ts` dosyalarıdır.
+Bu sürüm şunları içerir:
 
-## Dil öğrenimi kartları ve tema
+- Postgres tabanlı, davetli çoklu kullanıcı hesabı ve ilk yönetici hesabı
+- FSRS 6 ile Again / Hard / Good / Easy zamanlaması; cihaz çevrimdışıyken de çalışır
+- Sade açık/koyu tema, mobil alt gezinme, CJK yazı tipi desteği
+- Sessiz Yol: son 28 gün, aktif gün, güncel/en uzun seri ve sakin kilometre taşları
+- Kart/deste düzenleme ve tombstone tabanlı silme-eşitleme
+- Güvenli Markdown, GFM, KaTeX, görsel ve ses kartları
+- CSV ve temel Anki `.apkg` aktarımı; destekli medya dosyaları da taşınır
+- PDF yükleme → metin çıkarma → gerekirse Türkçe/İngilizce/Çince/Japonca/Korece OCR → kart önerisi → kullanıcı onayı
+- Kişisel FSRS optimizasyon işi (400 review + 50 karttan sonra)
 
-- Çince, Japonca, Korece ve diğer diller için kart türü seçimi
-- Çince için Hanzi + Pinyin + Türkçe anlam akışı; diğer dillerde aynı alan okunuş/not olarak kullanılabilir
-- İsteğe bağlı ters kart: örneğin `你好 → Merhaba` ile birlikte `Merhaba → 你好`
-- CJK yazı sistemleri için daha büyük ve uygun yazı tipi yığını
-- Başlıktaki güneş/ay düğmesiyle açık-koyu tema; tercih cihazda hatırlanır
+## Hızlı kurulum (Linux sunucu)
 
-Bu sürüm, mevcut SQLite veritabanlarını başlangıçta otomatik olarak günceller. Sunucuda güncel kodu aldıktan sonra `docker compose up --build -d` çalıştırmanız yeterlidir; kartlar korunur.
-
-## İçindekiler
-
-- `backend/` — FastAPI + SQLAlchemy + kalıcı SQLite veritabanı
-- `frontend/` — React/Vite PWA, IndexedDB ve offline değişiklik kuyruğu
-- `docker-compose.yml` — uygulamayı tek yerel portta çalıştırır
-
-## Çalıştırma
-
-Sunucuda Docker ve Docker Compose kurulu olmalı.
-
-```bash
-git clone <bu-deponun-adresi> flashcards-mvp
-cd flashcards-mvp
-cp .env.example .env
-docker compose up --build -d
-```
-
-Windows PowerShell'de `cp` yerine aşağıdakini kullanın:
-
-```powershell
-Copy-Item .env.example .env
-docker compose up --build -d
-```
-
-`.env` içindeki `APP_TOKEN` değerini uzun ve rastgele bir anahtarla değiştirin. Bu, bu ilk sürümdeki tek kullanıcı girişidir; PWA ilk açılışta sizden bu anahtarı bir kez ister. Uygulama varsayılan olarak yalnızca sunucunun kendi üzerinde `http://127.0.0.1:8080` adresini dinler. Bu kasıtlıdır: uygulamayı doğrudan internete veya yerel ağa açmaz. İlk deneme için sunucuda tarayıcıyla bu adresi açabilirsiniz.
-
-Kapatmak veya günlükleri incelemek için:
-
-```bash
-docker compose logs -f
-docker compose down
-```
-
-Veritabanı `flashcards-data` adlı Docker volume'ünde kalır; `docker compose down` verileri silmez. `docker compose down -v` ise volume'ü ve kartları siler, bu nedenle kullanmayın.
-
-## Tailscale ile güvenli erişim
-
-1. Sunucuya ve iPhone'a aynı tailnet hesabıyla Tailscale'i kurup giriş yapın.
-2. Sunucuda uygulamayı yukarıdaki Docker komutuyla başlatın.
-3. Sunucuda aşağıdaki komutu çalıştırın:
+1. Depoyu sunucuya alın ve ayar dosyasını oluşturun.
 
    ```bash
-   tailscale serve 8080
+   git clone <repo-adresin> self-fsrs
+   cd self-fsrs
+   cp .env.example .env
    ```
 
-   Komut gerekirse HTTPS'i etkinleştirmeniz için bir bağlantı gösterir. Tamamlayın. `tailscale serve status` komutu uygulamanın özel HTTPS adresini gösterir; biçimi genellikle `https://makine-adı.tailnet-adı.ts.net` olur.
-4. iPhone'da Tailscale bağlantısı açıkken bu HTTPS adresini Safari'de açın.
-5. Safari'de Paylaş → **Ana Ekrana Ekle** seçin. Uygulama bağımsız bir pencere gibi açılır.
+2. `.env` içindeki aşağıdaki değerleri değiştirin. Parolaları gerçek, uzun değerler yapın.
 
-`tailscale serve` servisi sadece tailnet içinden paylaşır ve HTTPS sertifikasını yönetir. **`tailscale funnel` kullanmayın** ve yönlendiricide port açmayın; bu proje tek kullanıcı için basit bir anahtar girişi içerir, asıl erişim katmanı yine Tailscale'dir. Tailscale Serve'ın tailnet-içi proxy ve otomatik HTTPS davranışı resmi dokümantasyonda açıklanır: [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), [CLI başvurusu](https://tailscale.com/docs/reference/tailscale-cli/serve).
+   ```dotenv
+   HOST_PORT=8081
+   POSTGRES_PASSWORD=uzun-veritabani-parolasi
+   AUTH_SECRET=uzun-rastgele-oturum-anahtari
+   INITIAL_ADMIN_EMAIL=sen@example.com
+   INITIAL_ADMIN_PASSWORD=ilk-giris-parolan
+   DEFAULT_TIMEZONE=Europe/Istanbul
+   ```
 
-## Offline kullanım nasıl çalışır?
+   Rastgele güvenli değer üretmek için:
 
-1. Uygulamayı iPhone'da **en az bir kez çevrimiçiyken** açın. Kartlar ve uygulama kabuğu cihaza iner.
-2. Uçak modunda da kart çalışabilir, kart ekleyebilir ve Again / Hard / Good / Easy ile değerlendirme yapabilirsiniz.
-3. Yeni kartlar ve review olayları IndexedDB kuyruğunda bekler.
-4. Tailscale ve internet bağlantısı geldiğinde uygulama otomatik eşitler; ana sayfadaki **Şimdi eşitle** düğmesi manuel olarak da kullanılabilir.
+   ```bash
+   openssl rand -hex 32
+   ```
 
-Offline veri her tarayıcı/PWA kurulumu için ayrıdır. iOS cihazlar uzun süreli depolamayı düşük boş alan durumunda silebildiğinden, önemli bir çalışma döneminden sonra çevrimiçiyken eşitlemek iyi fikirdir.
+3. Uygulamayı başlatın.
 
-## Geliştirme ortamı
+   ```bash
+   docker compose up --build -d
+   docker compose ps
+   ```
 
-İki ayrı terminalde:
+4. Aynı sunucuda kontrol edin.
+
+   ```bash
+   curl http://127.0.0.1:8081/health
+   ```
+
+   `{"status":"ok"}` görülmelidir. Yerel ağdan doğrudan erişim yoktur; port bilerek yalnızca `127.0.0.1` adresine bağlanır.
+
+İlk girişte `.env` içindeki `INITIAL_ADMIN_EMAIL` ve `INITIAL_ADMIN_PASSWORD` kullanılır. Açık kayıt yoktur.
+
+## Tailscale ve iPhone
+
+Sunucuda Tailscale oturumu açıkken:
+
+```bash
+tailscale serve 8081
+tailscale serve status
+```
+
+`status` çıktısındaki `https://makine.tailnet.ts.net` adresini iPhone’da, Tailscale bağlantısı açıkken Safari’de açın. Safari Paylaş menüsünden **Ana Ekrana Ekle** seçin.
+
+Tailscale HTTPS ile kullanırken `.env` içinde aşağıdaki ayarı yapıp uygulamayı yeniden başlatmanız önerilir:
+
+```dotenv
+SESSION_COOKIE_SECURE=true
+```
+
+```bash
+docker compose up -d
+```
+
+Bu ayar etkinse yalnızca HTTPS adresinden giriş yapılır. Yerel `http://127.0.0.1` denemesi yapmanız gerekirse geçici olarak `false` bırakın. `tailscale funnel` ve router port yönlendirmesi gerekmez.
+
+## Çevrimdışı kullanım
+
+Tailscale ilk eşitleme için internet ister; ancak bu, uygulamanın uçak modunda kullanılamayacağı anlamına gelmez:
+
+1. Uygulamayı en az bir kez çevrimiçiyken açın ve eşitleyin.
+2. Bugünün kartları ile onlarda kullanılan görsel/ses dosyaları PWA’nın IndexedDB alanında tutulur.
+3. İnternet/Tailscale kapalıyken kart çalışabilir, kart ekleyebilir, düzenleyebilir ve değerlendirme yapabilirsiniz.
+4. Bağlantı geri gelince değişmez review olayları ve diğer yerel değişiklikler otomatik eşitlenir. Ana sayfadaki “şimdi eşitle” de kullanılabilir.
+
+Bir PDF’nin kaynak sayfaları topluca telefona indirilmez. Uçak modunda onaylanmış kartlar çalışır; “Kaynağı gör” bağlantısı için tekrar bağlantı gerekir.
+
+## Eski SQLite sürümünden PostgreSQL’e geçiş
+
+Bu sürüm PostgreSQL kullanır. Eski `flashcards-data` Docker volume’ü yeni compose dosyasında **salt-okunur** `/legacy` olarak bağlanır; silinmez.
+
+Önce isteğe bağlı yedek alın. Aşağıdaki komutta `self-fsrs_flashcards-data` yerine `docker volume ls` çıktısındaki eski volume adını yazın.
+
+```bash
+docker run --rm \
+  -v self-fsrs_flashcards-data:/source:ro \
+  -v "$PWD":/backup \
+  alpine cp /source/flashcards.db /backup/flashcards-pre-postgres-backup.db
+```
+
+Yeni uygulama çalıştıktan sonra geçişi yalnızca bir kez çalıştırın:
+
+```bash
+docker compose exec api python -m app.migrate_sqlite /legacy/flashcards.db
+```
+
+Araç eski kart/deste/review verisini ilk yönetici hesabına kopyalar; kaynak SQLite dosyasını değiştirmez. İşlemden sonra web sayfasından giriş yapıp veri sayısını kontrol edin. `docker compose down -v` kullanmayın: bu Postgres ve medya volume’lerini siler.
+
+## Kullanıcı daveti
+
+İlk hesap yöneticidir. Yönetici, sunucu API’si üzerinden davet oluşturabilir; davetli yalnızca kendi verisini görür.
+
+```bash
+curl -X POST https://makine.tailnet.ts.net/api/admin/invitations \
+  -H 'Content-Type: application/json' \
+  -b 'flashcards_session=<tarayicidaki-oturum-cerezi>' \
+  -d '{"email":"arkadas@example.com"}'
+```
+
+Yanıttaki davet belirtecini yalnızca ilgili kişiye güvenli yoldan gönderin. Yönetici aynı işlemi Profil ekranındaki **Davetiye oluştur** alanından yapabilir; davetli de giriş ekranındaki **Davetin mi var? Hesap oluştur** ile hesabını açar.
+
+## Kart, medya ve içe aktarma
+
+- Kartlarda Markdown, tablolar ve `$LaTeX$` kullanılabilir. Ham HTML ve JavaScript çalıştırılmaz.
+- Kart eklerken görsel veya ses dosyası iliştirilebilir. Kabul edilen türler JPEG, PNG, WebP, GIF, MP3, M4A, OGG ve WAV; tek medya dosyası en çok 20 MB’dır.
+- CSV aktarma UTF-8 metni ve ayırıcıları önizler.
+- `.apkg` temel/ters temel kartları, deste adlarını ve destekli medyayı aktarır. Cloze/özel şablonlar güvenli olarak atlanır ve aynı paket ikinci kez işlenmez.
+- ZIP yol geçişi, ZIP bomb, boyut ve desteklenmeyen medya kontrolleri uygulanır.
+
+## PDF’den deste oluşturma
+
+İçe aktar ekranından yalnızca kendi dosyanızı yükleyin. Sunucu URL indirerek internette gezinmez.
+
+1. PDF; boyut (100 MB), sayfa sayısı (400), bütünlük ve şifreleme bakımından denetlenir.
+2. Metinli sayfalardan metin alınır. Metni az sayfalar Poppler ile görsele dönüştürülür ve Tesseract OCR ile işlenir.
+3. OCR dil paketi Türkçe, İngilizce, basitleştirilmiş Çince, Japonca ve Koreceyi kapsar.
+4. Worker kaynak metninden tek kavramlı kart önerileri üretir. Öneriler ön yüz, arka yüz, kaynak sayfa ve kısa kanıt metni taşır.
+5. Kullanıcı kartları düzenler/siler, hedef desteyi seçer ve **Kartları desteye ekle** ile açıkça onaylar.
+
+Varsayılan üretici OpenAI’dır. Anahtar yalnızca sunucudaki `.env` içinde kalır:
+
+```dotenv
+LLM_PROVIDER=openai
+OPENAI_API_KEY=...
+OPENAI_MODEL=gpt-4.1-mini
+```
+
+Anahtar yoksa güvenli, kaynak metne dayalı temel öneriler üretilir. Yerel alternatif için:
+
+```dotenv
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://ollama:11434
+OLLAMA_MODEL=qwen2.5:7b
+```
+
+Ollama kullanacaksanız worker’ın erişebildiği ayrı bir Ollama hizmeti gerekir. PDF’deki hassas içeriği OpenAI ile işlemek istemiyorsanız OpenAI anahtarını vermeyin veya yerel Ollama sağlayıcısını kullanın.
+
+## Arka plan işleri ve günlükler
+
+PDF ve FSRS optimizasyonu `worker` servisi tarafından yürütülür. Durumu görmek için:
+
+```bash
+docker compose logs -f worker
+docker compose logs -f api
+docker compose logs -f web
+```
+
+Yeniden derlemek için:
+
+```bash
+git pull
+docker compose up --build -d
+```
+
+## Geliştirme ve doğrulama
 
 ```bash
 cd backend
@@ -86,40 +189,13 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload --port 8000
 ```
 
-Windows PowerShell etkinleştirme satırı:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-Ardından frontend için:
+Başka terminalde:
 
 ```bash
 cd frontend
 corepack enable
 pnpm install
-pnpm dev
+pnpm run build
 ```
 
-Vite geliştirme sunucusu `/api` çağrılarını otomatik olarak FastAPI'ye yönlendirir. Tarayıcıda gösterilen yerel adresi açın.
-
-## API ve senkronizasyon modeli
-
-| Uç nokta | İşlev |
-| --- | --- |
-| `GET /health` | Çalışma kontrolü |
-| `GET /api/bootstrap` | Tüm deste/kart görüntüsü |
-| `GET /api/due` | Sunucudaki vadesi gelmiş kartlar |
-| `POST /api/decks` | Tek deste ekleme |
-| `POST /api/cards` | Tek kart ekleme |
-| `POST /api/sync` | Offline kuyruğunu uygular, kanonik görüntüyü döndürür |
-
-İstemci deste, kart ve review olaylarını UUID ile üretir. Sunucu aynı olay kimliğini ikinci kez gördüğünde tekrar uygulamaz; ağ kopması sırasında tekrar deneme bir review'ın iki kez sayılmasına yol açmaz. Review olayları zaman sırasıyla uygulanır. Bu MVP tek kullanıcı/tek hesap amaçlıdır; aynı kartı iki cihazda bağlantısız halde aynı anda çalışmak desteklenir, ancak gelişmiş çok-cihaz çakışma çözümü henüz yoktur.
-
-## Sıradaki mantıklı geliştirmeler
-
-1. Gerçek FSRS parametreleri ve kart başına FSRS durumu
-2. Kart/deste düzenleme ve silme için tombstone tabanlı senkronizasyon
-3. `.csv` ve `.apkg` içe aktarma
-4. Görsel, ses, Markdown/LaTex kart desteği
-5. Giriş/çoklu kullanıcı gerekiyorsa Tailscale kimlik başlıkları veya uygulama içi kimlik doğrulama
+Önemli API grupları: oturum/davet, profil/aktivite, deste/kart/senkronizasyon, medya, CSV/APKG aktarma, PDF işleri, istatistikler ve FSRS optimizasyonudur. Review olayları değiştirilemez ve aynı olay kimliği tekrar geldiğinde ikinci kez uygulanmaz. Kart içeriği son-yazan-kazanır; silmeler tombstone ile eşitlenir.

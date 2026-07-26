@@ -1,12 +1,60 @@
 services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: flashcards
+      POSTGRES_USER: flashcards
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flashcards -d flashcards"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
   api:
     build: ./backend
-    environment:
-      DATABASE_URL: sqlite:////data/flashcards.db
-      CORS_ORIGINS: http://localhost:${HOST_PORT:-8080}
+    environment: &app-environment
+      DATABASE_URL: postgresql+psycopg://flashcards:${POSTGRES_PASSWORD}@postgres:5432/flashcards
+      CORS_ORIGINS: http://localhost:${HOST_PORT:-8081}
       APP_TOKEN: ${APP_TOKEN:-}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-owner@self-fsrs.local}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD in .env}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Europe/Istanbul}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:7b}
+      MEDIA_DIR: /media
+      PDF_DIR: /pdfs
+      IMPORT_DIR: /data/imports
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
-      - flashcards-data:/data
+      - media-data:/media
+      - pdf-data:/pdfs
+      - flashcards-data:/legacy:ro
+      - app-data:/data
+    restart: unless-stopped
+
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment: *app-environment
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - media-data:/media
+      - pdf-data:/pdfs
+      - flashcards-data:/legacy:ro
+      - app-data:/data
     restart: unless-stopped
 
   web:
@@ -14,9 +62,13 @@ services:
     depends_on:
       - api
     ports:
-      # Keep the app private. Tailscale Serve proxies this local port over HTTPS.
-      - "127.0.0.1:${HOST_PORT:-8080}:80"
+      - "127.0.0.1:${HOST_PORT:-8081}:80"
     restart: unless-stopped
 
 volumes:
+  postgres-data:
+  media-data:
+  pdf-data:
+  app-data:
+  # Keeps the existing Phase 1 SQLite volume available read-only for migration.
   flashcards-data:
